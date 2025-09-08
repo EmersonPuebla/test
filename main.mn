@@ -1,0 +1,279 @@
+import kotlinx.coroutines.*
+
+// 1. Clase sellada para estados del proceso de compra (IE 1.3.4)
+sealed class EstadoCompra {
+    object Procesando : EstadoCompra()
+    object Exito : EstadoCompra()
+    data class Error(val mensaje: String) : EstadoCompra()
+}
+
+// 2. Clase base abierta para productos (IE 1.3.1)
+open class Producto(
+    val titulo: String,
+    val autor: String,
+    val precio: Double,
+    var stock: Int
+) {
+    init {
+        // Control de errores para precio negativo (IE 1.3.4)
+        if (precio < 0) {
+            throw IllegalArgumentException("El precio no puede ser negativo")
+        }
+    }
+    
+    // Método abierto para sobrescribir (polimorfismo) (IE 1.3.2)
+    open fun descripcion(): String {
+        return "Producto: $titulo por $autor - Precio: $${precio} - Stock: $stock"
+    }
+    
+    // Función para calcular precio con descuentos (IE 1.1.2, IE 1.1.3)
+    fun calcularPrecioConDescuento(cantidad: Int): Double {
+        var precioFinal = precio * cantidad
+        
+        // Descuento por precio mayor a $20.000
+        if (precio > 20000.0) {
+            precioFinal *= 0.9 // 10% descuento
+            println("Aplicando descuento del 10% por precio mayor a $20.000")
+        }
+        
+        // Descuento adicional por cantidad mayor a 3
+        if (cantidad > 3) {
+            precioFinal *= 0.95 // 5% descuento adicional
+            println("Aplicando descuento adicional del 5% por comprar más de 3 unidades")
+        }
+        
+        return precioFinal
+    }
+}
+
+// 3. Clase derivada Libro (IE 1.3.1, IE 1.3.2)
+class Libro(
+    titulo: String,
+    autor: String,
+    precio: Double,
+    stock: Int,
+    val genero: String,
+    val paginas: Int
+) : Producto(titulo, autor, precio, stock) {
+    
+    override fun descripcion(): String {
+        return "📚 LIBRO: '$titulo' por $autor | Género: $genero | $paginas páginas | Precio: $${precio} | Stock: $stock"
+    }
+}
+
+// 4. Clase derivada Revista (IE 1.3.1, IE 1.3.2)
+class Revista(
+    titulo: String,
+    autor: String,
+    precio: Double,
+    stock: Int,
+    val numeroEdicion: Int,
+    val periodicidad: String
+) : Producto(titulo, autor, precio, stock) {
+    
+    override fun descripcion(): String {
+        return "📖 REVISTA: '$titulo' por $autor | Edición #$numeroEdicion | $periodicidad | Precio: $${precio} | Stock: $stock"
+    }
+}
+
+// 5. Función suspendida para procesar compra (IE 1.3.3)
+suspend fun procesarCompra(producto: Producto, cantidad: Int): EstadoCompra {
+    println("\n🔄 Iniciando proceso de compra...")
+    println("Estado: Procesando pago en línea...")
+    
+    return try {
+        // Simular procesamiento con delay
+        delay(2000)
+        
+        // Verificar disponibilidad de stock
+        if (producto.stock >= cantidad) {
+            producto.stock -= cantidad
+            EstadoCompra.Exito
+        } else {
+            EstadoCompra.Error("Stock insuficiente. Stock disponible: ${producto.stock}")
+        }
+    } catch (e: Exception) {
+        EstadoCompra.Error("Error en el procesamiento: ${e.message}")
+    }
+}
+
+// 6. Función para mostrar resultado del proceso de compra (IE 1.1.3)
+fun mostrarResultadoCompra(estado: EstadoCompra, producto: Producto, cantidad: Int) {
+    when (estado) {
+        is EstadoCompra.Procesando -> {
+            println("⏳ Procesando compra...")
+        }
+        is EstadoCompra.Exito -> {
+            val precioFinal = producto.calcularPrecioConDescuento(cantidad)
+            println("✅ ¡Compra exitosa!")
+            println("Producto: ${producto.titulo}")
+            println("Cantidad: $cantidad")
+            println("Precio final: $${String.format("%.2f", precioFinal)}")
+            println("Stock restante: ${producto.stock}")
+        }
+        is EstadoCompra.Error -> {
+            println("❌ Error en la compra: ${estado.mensaje}")
+        }
+    }
+}
+
+// 7. Función para crear inventario inicial (IE 1.2.1)
+fun crearInventarioInicial(): List<Producto> {
+    val productos = mutableListOf<Producto>()
+    
+    try {
+        // Creando libros (IE 1.1.1 - tipos de datos correctos)
+        productos.add(Libro("Cien Años de Soledad", "Gabriel García Márquez", 25000.0, 15, "Realismo Mágico", 432))
+        productos.add(Libro("Don Quijote", "Miguel de Cervantes", 18000.0, 8, "Clásico", 1200))
+        productos.add(Libro("1984", "George Orwell", 22000.0, 12, "Distopía", 328))
+        productos.add(Libro("El Principito", "Antoine de Saint-Exupéry", 12000.0, 20, "Infantil", 96))
+        
+        // Creando revistas
+        productos.add(Revista("National Geographic", "Varios", 8500.0, 25, 245, "Mensual"))
+        productos.add(Revista("Scientific American", "Varios", 16000.0, 18, 156, "Mensual"))
+        productos.add(Revista("Time", "Varios", 7200.0, 30, 892, "Semanal"))
+        
+    } catch (e: IllegalArgumentException) {
+        println("❌ Error al crear producto: ${e.message}")
+    }
+    
+    return productos
+}
+
+// 8. Función para mostrar estadísticas del inventario (IE 1.2.3 - funciones de orden superior)
+fun mostrarEstadisticasInventario(productos: List<Producto>) {
+    println("\n📊 ESTADÍSTICAS DEL INVENTARIO")
+    println("=" .repeat(50))
+    
+    // Filtrar libros con precio mayor a $15.000
+    val librosCaros = productos.filter { it is Libro && it.precio > 15000.0 }
+    println("\n📚 Libros con precio mayor a $15.000:")
+    librosCaros.forEach { println("  • ${it.titulo} - $${it.precio}") }
+    
+    // Calcular valor total del inventario usando sumOf
+    val valorTotal = productos.sumOf { it.precio * it.stock }
+    println("\n💰 Valor total del inventario: $${String.format("%.2f", valorTotal)}")
+    
+    // Listar nombres en mayúsculas usando map
+    val nombresEnMayusculas = productos.map { it.titulo.uppercase() }
+    println("\n🔤 Productos en mayúsculas:")
+    nombresEnMayusculas.forEach { println("  • $it") }
+    
+    // Estadísticas adicionales
+    println("\n📈 Resumen general:")
+    println("  • Total de productos: ${productos.size}")
+    println("  • Total de libros: ${productos.count { it is Libro }}")
+    println("  • Total de revistas: ${productos.count { it is Revista }}")
+    println("  • Stock total: ${productos.sumOf { it.stock }}")
+}
+
+// 9. Función para mostrar inventario completo (IE 1.2.4)
+fun mostrarInventarioCompleto(productos: List<Producto>) {
+    println("\n📋 INVENTARIO COMPLETO")
+    println("=" .repeat(60))
+    
+    productos.forEachIndexed { index, producto ->
+        println("${index + 1}. ${producto.descripcion()}")
+    }
+}
+
+// 10. Función para simular una compra (IE 1.2.1)
+suspend fun simularCompra(productos: List<Producto>) {
+    println("\n🛒 SIMULACIÓN DE COMPRA")
+    println("=" .repeat(40))
+    
+    // Seleccionar un producto para la compra
+    val productoSeleccionado = productos.firstOrNull { it is Libro && it.precio > 20000.0 }
+    
+    if (productoSeleccionado != null) {
+        println("Producto seleccionado: ${productoSeleccionado.titulo}")
+        val cantidad = 4 // Más de 3 para activar descuento adicional
+        
+        val estado = procesarCompra(productoSeleccionado, cantidad)
+        mostrarResultadoCompra(estado, productoSeleccionado, cantidad)
+    } else {
+        println("No hay productos disponibles para la compra")
+    }
+}
+
+// 11. Función principal con manejo de errores (IE 1.3.4)
+suspend fun main() {
+    println("🏪 SISTEMA DE GESTIÓN - LIBRERÍA DIGITAL")
+    println("=" .repeat(50))
+    
+    try {
+        // Crear inventario inicial
+        val inventario = crearInventarioInicial()
+        
+        // Mostrar inventario completo
+        mostrarInventarioCompleto(inventario)
+        
+        // Mostrar estadísticas
+        mostrarEstadisticasInventario(inventario)
+        
+        // Simular una compra con corrutinas
+        simularCompra(inventario)
+        
+        println("\n✅ Sistema ejecutado correctamente")
+        
+    } catch (e: Exception) {
+        println("❌ Error general en el sistema: ${e.message}")
+        e.printStackTrace()
+    }
+}
+
+// Para ejecutar la función main suspendida
+fun iniciarSistema() {
+    runBlocking {
+        main()
+    }
+}
+
+&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&
+
+Para instalar la dependencia de **kotlinx.coroutines** en tu proyecto Kotlin Gradle en IntelliJ IDEA, necesitas añadir la dependencia al archivo `build.gradle.kts` o `build.gradle` de tu módulo.
+
+-----
+
+### Paso 1: Abrir el archivo `build.gradle`
+
+Ve a la carpeta del módulo de tu proyecto y abre el archivo `build.gradle.kts` (si usas Kotlin DSL) o `build.gradle` (si usas Groovy DSL). Normalmente se encuentra en la raíz de la carpeta de tu módulo (por ejemplo, `app/build.gradle`).
+
+### Paso 2: Agregar el código de la dependencia
+
+Añade las siguientes líneas de código en la sección de `dependencies` de tu archivo.
+
+#### Para Kotlin DSL (`build.gradle.kts`):
+
+```kotlin
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+    // Opcionalmente, para coroutines específicas de Android
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+}
+```
+
+#### Para Groovy DSL (`build.gradle`):
+
+```groovy
+dependencies {
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3'
+    // Opcionalmente, para coroutines específicas de Android
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+}
+```
+
+  * **`kotlinx-coroutines-core`**: Es la dependencia principal que necesitas para usar las coroutines en cualquier proyecto Kotlin.
+  * **`kotlinx-coroutines-android`**: Es opcional y se usa si estás desarrollando una aplicación de Android, ya que incluye funcionalidades específicas para la plataforma, como el **`Dispatchers.Main`** para interactuar con la interfaz de usuario.
+
+⚠️ **Asegúrate de verificar la última versión estable de `kotlinx-coroutines-core` en el repositorio Maven Central.**
+
+-----
+
+### Paso 3: Sincronizar el proyecto
+
+Una vez que hayas añadido la dependencia, IntelliJ IDEA mostrará una notificación en la parte superior del editor sugiriendo que "Load Gradle Changes" o "Sync Now" 🔄. Haz clic en este botón para que Gradle descargue e integre la dependencia en tu proyecto.
+
+Si no ves la notificación, puedes forzar la sincronización de Gradle haciendo clic en el icono de **"Gradle"** en el panel lateral de IntelliJ IDEA y luego en el icono de "Synchronize" (un icono de dos flechas circulares).
+
+Después de la sincronización, ya podrás importar y utilizar las coroutines en tu código: `import kotlinx.coroutines.*`.
